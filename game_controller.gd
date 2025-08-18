@@ -106,6 +106,21 @@ func _ready():
 	ticket_spawn_manager.name = "TicketSpawnManager"
 	add_child(ticket_spawn_manager)
 	
+	# Create enemy config manager for V2 system
+	var enemy_config_manager = preload("res://systems/enemy_config_manager.gd").new()
+	enemy_config_manager.name = "EnemyConfigManager"
+	add_child(enemy_config_manager)
+	
+	# Create enemy manager V2 for high-performance enemy handling
+	var enemy_manager_v2 = preload("res://systems/enemy_manager_v2.gd").new()
+	enemy_manager_v2.name = "EnemyManagerV2"
+	add_child(enemy_manager_v2)
+	
+	# Create enemy V2 bridge for integration with gameplay systems
+	var enemy_v2_bridge = preload("res://systems/enemy_v2_bridge.gd").new()
+	enemy_v2_bridge.name = "EnemyV2Bridge"
+	add_child(enemy_v2_bridge)
+	
 	# Create flocking system for zombie horde behavior
 	var flocking_system = preload("res://systems/flocking_system.gd").new()
 	flocking_system.name = "FlockingSystem"
@@ -153,8 +168,10 @@ func _ready():
 	# Show cheat instructions
 	var cheat_feed = get_action_feed()
 	if cheat_feed:
-		cheat_feed.add_message("🎮 Testing Cheats: CTRL+1 = God Mode | CTRL+2 = Spawn 100 XP | CTRL+4 = Boss Vote", Color(0.8, 0.8, 0.8))
-		cheat_feed.add_message("ðŸŽ® More Cheats: ALT+1 = +1 MXP All | ALT+2 = +500 HP & Full Heal", Color(0.8, 0.8, 0.8))
+		cheat_feed.add_message("Testing Cheats: CTRL+1 = God Mode | CTRL+2 = Spawn XP | CTRL+4 = Boss Vote", Color(0.8, 0.8, 0.8))
+		cheat_feed.add_message("More Cheats: ALT+1 = +1 MXP All | ALT+2 = +500 HP | ALT+3 = Spawn Rats", Color(0.8, 0.8, 0.8))
+		cheat_feed.add_message("Boss Spawns: ALT+5 = Forsen | ALT+6 = Thor | ALT+7 = Mika | ALT+8 = ZZran", Color(0.8, 0.8, 0.8))
+		cheat_feed.add_message("Performance: ALT+9 = Clear All Enemies", Color(0.8, 0.8, 0.8))
 
 func _setup_world():
 	# Arena size - DOUBLED to 3000
@@ -779,6 +796,14 @@ func _process(_delta):
 		elif get_meta("cheat_alt2_pressed", false):
 			set_meta("cheat_alt2_pressed", false)
 		
+		# ALT+3: Spawn test rats (spammable)
+		if Input.is_key_pressed(KEY_ALT) and Input.is_key_pressed(KEY_3):
+			if not get_meta("cheat_alt3_pressed", false):
+				set_meta("cheat_alt3_pressed", true)
+				_spawn_test_rats()
+		elif get_meta("cheat_alt3_pressed", false):
+			set_meta("cheat_alt3_pressed", false)
+		
 		# CTRL+4: Trigger boss vote
 		if Input.is_key_pressed(KEY_CTRL) and Input.is_key_pressed(KEY_4):
 			if not get_meta("cheat_4_pressed", false):
@@ -786,6 +811,46 @@ func _process(_delta):
 				_trigger_boss_vote()
 		elif get_meta("cheat_4_pressed", false):
 			set_meta("cheat_4_pressed", false)
+		
+		# ALT+5: Spawn Forsen Boss
+		if Input.is_key_pressed(KEY_ALT) and Input.is_key_pressed(KEY_5):
+			if not get_meta("cheat_alt5_pressed", false):
+				set_meta("cheat_alt5_pressed", true)
+				_spawn_boss_cheat("forsen")
+		elif get_meta("cheat_alt5_pressed", false):
+			set_meta("cheat_alt5_pressed", false)
+		
+		# ALT+6: Spawn Thor Boss
+		if Input.is_key_pressed(KEY_ALT) and Input.is_key_pressed(KEY_6):
+			if not get_meta("cheat_alt6_pressed", false):
+				set_meta("cheat_alt6_pressed", true)
+				_spawn_boss_cheat("thor")
+		elif get_meta("cheat_alt6_pressed", false):
+			set_meta("cheat_alt6_pressed", false)
+		
+		# ALT+7: Spawn Mika Boss
+		if Input.is_key_pressed(KEY_ALT) and Input.is_key_pressed(KEY_7):
+			if not get_meta("cheat_alt7_pressed", false):
+				set_meta("cheat_alt7_pressed", true)
+				_spawn_boss_cheat("mika")
+		elif get_meta("cheat_alt7_pressed", false):
+			set_meta("cheat_alt7_pressed", false)
+		
+		# ALT+8: Spawn ZZran Boss
+		if Input.is_key_pressed(KEY_ALT) and Input.is_key_pressed(KEY_8):
+			if not get_meta("cheat_alt8_pressed", false):
+				set_meta("cheat_alt8_pressed", true)
+				_spawn_boss_cheat("zzran")
+		elif get_meta("cheat_alt8_pressed", false):
+			set_meta("cheat_alt8_pressed", false)
+		
+		# ALT+9: Clear all enemies (performance cleanup)
+		if Input.is_key_pressed(KEY_ALT) and Input.is_key_pressed(KEY_9):
+			if not get_meta("cheat_alt9_pressed", false):
+				set_meta("cheat_alt9_pressed", true)
+				_clear_all_enemies()
+		elif get_meta("cheat_alt9_pressed", false):
+			set_meta("cheat_alt9_pressed", false)
 	
 	if not state_manager.is_paused():
 		game_time += _delta
@@ -1630,6 +1695,124 @@ func _trigger_boss_vote():
 	var vote_feed = get_action_feed()
 	if vote_feed:
 		vote_feed.add_message("ðŸ—³ï¸ Boss vote triggered! (CHEAT)", Color(1, 0.5, 0))
+
+func _spawn_test_rats():
+	if not player:
+		print("No player found to spawn rats near!")
+		return
+	
+	# Check if EnemyManagerV2 is available
+	if not EnemyManagerV2.instance:
+		print("⚠️ EnemyManagerV2 not available - falling back to V1 system")
+		_spawn_test_rats_v1()
+		return
+	
+	# Get current active enemy count from V2 system
+	var current_enemy_count = EnemyManagerV2.instance.get_active_enemy_count()
+	
+	# Spawn 20 test rats using V2 system for performance testing
+	var spawn_count = 20
+	for i in range(spawn_count):
+		var angle = (i / float(spawn_count)) * TAU
+		var spawn_offset = Vector2(150, 0).rotated(angle)
+		var spawn_pos = player.global_position + spawn_offset
+		
+		# Spawn using EnemyManagerV2 (type 0 = rat)
+		var enemy_id = EnemyManagerV2.instance.spawn_enemy(
+			0,  # Rat type
+			spawn_pos,
+			"TestRat%d" % (i + 1),
+			Color(randf(), randf(), randf())
+		)
+		
+		if enemy_id < 0:
+			print("⚠️ Failed to spawn rat %d - EnemyManagerV2 may be full" % (i + 1))
+			break
+	
+	var new_enemy_count = EnemyManagerV2.instance.get_active_enemy_count()
+	var spawned_count = new_enemy_count - current_enemy_count
+	
+	print("Spawned %d test rats using V2 system (Total active: %d)" % [spawned_count, new_enemy_count])
+	var feed = get_action_feed()
+	if feed:
+		feed.add_message("🐀 %d Test rats spawned via V2! Total: %d (CHEAT)" % [spawned_count, new_enemy_count], Color(0.8, 0.8, 0.2))
+
+# Fallback V1 method for compatibility
+func _spawn_test_rats_v1():
+	# Get current rat count for display (no cap)
+	var current_rats = get_tree().get_nodes_in_group("enemies").filter(func(node): return node is TwitchRat)
+	var rat_count = current_rats.size()
+	
+	# Spawn 5 test rats using old method
+	for i in range(5):
+		var angle = (i / 5.0) * TAU
+		var spawn_offset = Vector2(150, 0).rotated(angle)
+		var spawn_pos = player.global_position + spawn_offset
+		
+		# Create a test rat directly
+		var rat_scene = preload("res://entities/enemies/twitch_rat.tscn")
+		var rat = rat_scene.instantiate()
+		rat.global_position = spawn_pos
+		rat.chatter_username = "TestRat%d" % (i + 1)
+		rat.chatter_color = Color(randf(), randf(), randf())
+		
+		# Add to game scene
+		add_child(rat)
+	
+	print("Spawned 5 test rats using V1 system (Total rats: %d)" % (rat_count + 5))
+	var feed = get_action_feed()
+	if feed:
+		feed.add_message("🐀 5 Test rats spawned via V1! Total: %d (CHEAT)" % (rat_count + 5), Color(0.8, 0.8, 0.2))
+
+func _clear_all_enemies():
+	var enemies = get_tree().get_nodes_in_group("enemies")
+	var count = enemies.size()
+	
+	for enemy in enemies:
+		if is_instance_valid(enemy):
+			enemy.queue_free()
+	
+	print("Cleared %d enemies for performance" % count)
+	var feed = get_action_feed()
+	if feed:
+		feed.add_message("🧹 Cleared %d enemies! (CHEAT)" % count, Color(0.5, 1, 0.5))
+
+func _spawn_boss_cheat(boss_type: String):
+	if not player:
+		print("No player found to spawn boss near!")
+		return
+	
+	# Calculate spawn position near player
+	var spawn_offset = Vector2(300, 0).rotated(randf() * TAU)
+	var spawn_pos = player.global_position + spawn_offset
+	
+	var boss = null
+	var boss_name_display = ""
+	
+	match boss_type:
+		"forsen":
+			boss = spawn_forsen_boss(spawn_pos)
+			boss_name_display = "Forsen"
+		"thor":
+			boss = spawn_thor_boss(spawn_pos)
+			boss_name_display = "THOR"
+		"mika":
+			boss = spawn_mika_boss(spawn_pos)
+			boss_name_display = "Mika"
+		"zzran":
+			boss = spawn_zzran_boss(spawn_pos)
+			boss_name_display = "ZZran"
+		_:
+			print("Unknown boss type: ", boss_type)
+			return
+	
+	if boss:
+		print("Spawned ", boss_name_display, " boss at ", spawn_pos)
+		var feed = get_action_feed()
+		if feed:
+			feed.add_message("%s Boss spawned! (CHEAT)" % boss_name_display, Color(1, 0, 0))
+	else:
+		print("Failed to spawn boss: ", boss_type)
 
 func _show_ziz_fullscreen_attack():
 	# print("🖼️ _show_ziz_fullscreen_attack() called!")
