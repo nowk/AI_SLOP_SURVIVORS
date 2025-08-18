@@ -1,0 +1,14 @@
+PIXELLAB TILESET DOWNLOAD INFO
+==============================
+
+Tileset ID: 20a60f66-8292-401d-8607-efbdc256cc3a
+Download URL: https://api.pixellab.ai/mcp/tileset/20a60f66-8292-401d-8607-efbdc256cc3a/download
+
+This tileset is a 4x4 grid (128x128px total) of Wang tiles for smooth transitions between:
+- Stone floor (gray cathedral stone)
+- Blood floor (dark crimson stains)
+
+To manually download:
+curl -o brutal_dungeon_tileset.png https://api.pixellab.ai/mcp/tileset/20a60f66-8292-401d-8607-efbdc256cc3a/download
+
+The tileset uses corner-based transitions where each tile represents a specific corner configuration.
