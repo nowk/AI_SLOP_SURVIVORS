@@ -1,0 +1,35 @@
+[gd_resource type="Resource" format=3 load_steps=2]
+
+[ext_resource type="Script" path="res://systems/boss_spawner/boss_config.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "thor"
+name = "THOR"
+display_name = "⚡ THOR - God of Thunder"
+description = "Lightning-powered melee boss with devastating electrical attacks"
+base_health = 150.0
+base_damage = 12.0
+move_speed = 60.0
+attack_range = 80.0
+attack_cooldown = 2.5
+collision_radius = 25.0
+rarity = "legendary"
+spawn_weight = 1.0
+max_spawns_per_session = 1
+required_mxp_threshold = 50
+min_player_level = 3
+scale_multiplier = 1.1
+color_tint = Color(1, 1, 0, 1)
+glow_effect = true
+particle_effect = "lightning"
+spawn_effect_color = Color(0.2, 0.8, 1, 1)
+ai_type = "aggressive_melee"
+charge_distance = 200.0
+retreat_distance = 50.0
+aggro_range = 300.0
+special_behavior = "lightning_burst_on_low_health"
+xp_multiplier = 3.0
+mxp_bonus = 10
+special_drops = Array[String](["thunder_essence", "lightning_shard"])
+tags = Array[String](["boss", "lightning", "melee", "legendary"])
