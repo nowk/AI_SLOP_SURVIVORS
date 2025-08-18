@@ -22,6 +22,12 @@ const DEFAULT_SETTINGS = {
 		"sfx_volume": 1.0,
 		"dialog_volume": 1.0
 	},
+	"display": {
+		"fullscreen": false,
+		"vsync": true,
+		"resolution_width": 1920,
+		"resolution_height": 1080
+	},
 	"twitch": {
 		"channel_name": "quin69"
 	}
@@ -33,6 +39,9 @@ func _ready():
 	
 	# Load settings on startup
 	load_settings()
+	
+	# Apply fullscreen on startup
+	_apply_display_settings()
 	
 	print("⚙️ Settings Manager initialized!")
 
@@ -65,6 +74,8 @@ func save_settings():
 	settings_config.set_value("audio", "sfx_volume", db_to_linear(AudioServer.get_bus_volume_db(sfx_idx)))
 	settings_config.set_value("audio", "dialog_volume", db_to_linear(AudioServer.get_bus_volume_db(dialog_idx)))
 	
+	# Display settings are already saved when changed via set_fullscreen, set_resolution, etc.
+	
 	# Save to file
 	var err = settings_config.save(SETTINGS_FILE_PATH)
 	if err == OK:
@@ -80,6 +91,37 @@ func get_setting(section: String, key: String, default_value = null):
 ## Set a setting value
 func set_setting(section: String, key: String, value):
 	settings_config.set_value(section, key, value)
+
+## Apply display settings
+func _apply_display_settings():
+	var fullscreen = settings_config.get_value("display", "fullscreen", DEFAULT_SETTINGS.display.fullscreen)
+	var vsync = settings_config.get_value("display", "vsync", DEFAULT_SETTINGS.display.vsync)
+	var res_width = settings_config.get_value("display", "resolution_width", DEFAULT_SETTINGS.display.resolution_width)
+	var res_height = settings_config.get_value("display", "resolution_height", DEFAULT_SETTINGS.display.resolution_height)
+	
+	# Set vsync first
+	if vsync:
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
+	else:
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	
+	# Set window mode and size
+	if fullscreen:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	else:
+		# First switch to windowed mode
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+		# Then set the size
+		await get_tree().process_frame
+		DisplayServer.window_set_size(Vector2i(res_width, res_height))
+		# Center the window
+		var screen_size = DisplayServer.screen_get_size()
+		var window_pos = (screen_size - Vector2i(res_width, res_height)) / 2
+		DisplayServer.window_set_position(window_pos)
+	
+	print("⚙️ Applied display settings - Fullscreen: %s, Resolution: %dx%d, VSync: %s" % [
+		"On" if fullscreen else "Off", res_width, res_height, "On" if vsync else "Off"
+	])
 
 ## Apply loaded settings to the game
 func _apply_loaded_settings():
@@ -107,6 +149,9 @@ func _apply_loaded_settings():
 	print("⚙️ Applied audio settings - Master: %.0f%%, Music: %.0f%%, SFX: %.0f%%, Dialog: %.0f%%" % [
 		master_volume * 100, music_volume * 100, sfx_volume * 100, dialog_volume * 100
 	])
+	
+	# Also apply display settings
+	_apply_display_settings()
 
 ## Create default settings
 func _create_default_settings():
@@ -127,6 +172,58 @@ func set_twitch_channel(channel_name: String):
 	settings_config.set_value("twitch", "channel_name", channel_name)
 	save_settings()
 	print("⚙️ Twitch channel saved: %s" % channel_name)
+
+## Set display settings
+func set_fullscreen(enabled: bool):
+	settings_config.set_value("display", "fullscreen", enabled)
+	save_settings()
+	
+	if enabled:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+		print("⚙️ Switched to fullscreen mode")
+	else:
+		# Switch to windowed mode
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+		await get_tree().process_frame
+		
+		# Apply the saved resolution
+		var res_width = settings_config.get_value("display", "resolution_width", DEFAULT_SETTINGS.display.resolution_width)
+		var res_height = settings_config.get_value("display", "resolution_height", DEFAULT_SETTINGS.display.resolution_height)
+		DisplayServer.window_set_size(Vector2i(res_width, res_height))
+		
+		# Center the window
+		var screen_size = DisplayServer.screen_get_size()
+		var window_pos = (screen_size - Vector2i(res_width, res_height)) / 2
+		DisplayServer.window_set_position(window_pos)
+		print("⚙️ Switched to windowed mode: %dx%d" % [res_width, res_height])
+
+func set_resolution(width: int, height: int):
+	settings_config.set_value("display", "resolution_width", width)
+	settings_config.set_value("display", "resolution_height", height)
+	save_settings()
+	
+	# Only apply resolution if in windowed mode
+	var fullscreen = settings_config.get_value("display", "fullscreen", DEFAULT_SETTINGS.display.fullscreen)
+	if not fullscreen:
+		DisplayServer.window_set_size(Vector2i(width, height))
+		# Center the window
+		var screen_size = DisplayServer.screen_get_size()
+		var window_pos = (screen_size - Vector2i(width, height)) / 2
+		DisplayServer.window_set_position(window_pos)
+		print("⚙️ Resolution changed to: %dx%d" % [width, height])
+	else:
+		print("⚙️ Resolution saved for windowed mode: %dx%d" % [width, height])
+
+func set_vsync(enabled: bool):
+	settings_config.set_value("display", "vsync", enabled)
+	save_settings()
+	
+	if enabled:
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
+		print("⚙️ VSync enabled")
+	else:
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+		print("⚙️ VSync disabled")
 
 ## Reset to default settings
 func reset_to_defaults():
