@@ -23,11 +23,27 @@ static var instance: FlockingSystem
 @export var force_slices: int = 3  # compute 1/N of entities per update
 @export var spatial_grid_size: float = 100.0  # Grid size for spatial partitioning
 
+# Data-oriented flocking (uses EnemyManager arrays)
+@export_group("V2 Flocking")
+@export var v2_enabled: bool = true
+@export var v2_neighbor_radius: float = 80.0
+@export var v2_max_neighbors: int = 6
+@export var v2_update_interval: float = 0.15
+@export var v2_force_slices: int = 4
+@export var v2_separation_weight: float = 0.35
+@export var v2_alignment_weight: float = 0.15
+@export var v2_cohesion_weight: float = 0.05
+
 # Spatial optimization
 var spatial_grid: Dictionary = {}  # Grid position -> Array of entities
 var flock_cache: Dictionary = {}   # Entity -> cached flocking vector
 var _elapsed: float = 0.0
 var _force_slice: int = 0
+
+# V2 timers and cached forces
+var _v2_elapsed: float = 0.0
+var _v2_force_slice: int = 0
+var v2_forces: PackedVector2Array = PackedVector2Array()
 
 # Entity tracking
 var flock_entities: Array = []  # All entities in the flock
@@ -54,6 +70,15 @@ func _physics_process(delta: float) -> void:
 	_calculate_flocking_for_slice(_force_slice)
 	_force_slice = (_force_slice + 1) % max(1, force_slices)
 
+	# V2 flocking update (independent cadence)
+	if v2_enabled and EnemyManager.instance:
+		_v2_elapsed += delta
+		if _v2_elapsed >= v2_update_interval:
+			_v2_elapsed = 0.0
+			_ensure_v2_capacity()
+			_calculate_v2_flocking_for_slice(_v2_force_slice)
+			_v2_force_slice = (_v2_force_slice + 1) % max(1, v2_force_slices)
+
 func register_entity(entity: Node2D):
 	if not entity in flock_entities:
 		flock_entities.append(entity)
@@ -66,6 +91,11 @@ func unregister_entity(entity: Node2D):
 func get_flocking_force(entity: Node2D) -> Vector2:
 	# Return cached force (updated every interval)
 	return flock_cache.get(entity, Vector2.ZERO)
+
+func get_v2_force(enemy_id: int) -> Vector2:
+	if enemy_id >= 0 and enemy_id < v2_forces.size():
+		return v2_forces[enemy_id]
+	return Vector2.ZERO
 
 # Public, grid-backed neighbor lookup without using sorts
 func get_neighbors(entity: Node2D, cap: int = max_neighbors_check) -> Array:
@@ -117,6 +147,86 @@ func _get_nearby_entities(entity: Node2D) -> Array:
 				out.append(other)
 				if out.size() >= max_neighbors_check: break
 	return out
+
+func _ensure_v2_capacity():
+	var mgr = EnemyManager.instance
+	if not mgr:
+		return
+	var needed = mgr.positions.size()
+	if v2_forces.size() != needed:
+		v2_forces.resize(needed)
+
+func _calculate_v2_flocking_for_slice(slice_idx: int) -> void:
+	var mgr = EnemyManager.instance
+	if not mgr:
+		return
+	var positions = mgr.positions
+	var velocities = mgr.velocities
+	var alive = mgr.alive_flags
+	var grid = mgr.spatial_grid
+	var grid_size = mgr.GRID_SIZE
+	var count = min(positions.size(), alive.size())
+	var step: int = max(1, v2_force_slices)
+	var r = v2_neighbor_radius
+	var r2 = r * r
+	for i in range(slice_idx, count, step):
+		if i >= alive.size() or alive[i] == 0:
+			continue
+		var pos: Vector2 = positions[i]
+		var gp := Vector2i(int(pos.x / grid_size), int(pos.y / grid_size))
+		var neighbors_checked = 0
+		var sep := Vector2.ZERO
+		var ali := Vector2.ZERO
+		var com := Vector2.ZERO  # center of mass accumulator
+		var coh_count := 0
+		# Scan 3x3 around the entity's cell
+		for ox in range(-1, 2):
+			if neighbors_checked >= v2_max_neighbors:
+				break
+			for oy in range(-1, 2):
+				if neighbors_checked >= v2_max_neighbors:
+					break
+				var key := Vector2i(gp.x + ox, gp.y + oy)
+				var bucket: Array = grid.get(key, [])
+				if bucket.is_empty():
+					continue
+				for other_id in bucket:
+					if neighbors_checked >= v2_max_neighbors:
+						break
+					if other_id == i:
+						continue
+					if other_id >= alive.size() or alive[other_id] == 0:
+						continue
+					var op: Vector2 = positions[other_id]
+					var d: Vector2 = pos - op
+					var d2: float = d.length_squared()
+					if d2 == 0.0 or d2 > r2:
+						continue
+					var dist = sqrt(d2)
+					if dist > 0.0001:
+						var push = d / dist
+						var strength = 1.0 - (dist / r)
+						# emphasize close-range repulsion
+						sep += push * (strength * strength)
+					ali += velocities[other_id]
+					com += op
+					coh_count += 1
+					neighbors_checked += 1
+		# Normalize and weight
+		var sep_force = Vector2.ZERO
+		if sep != Vector2.ZERO:
+			sep_force = sep.normalized() * v2_separation_weight
+		var ali_force = Vector2.ZERO
+		if ali != Vector2.ZERO:
+			ali_force = ali.normalized() * v2_alignment_weight
+		var coh_force = Vector2.ZERO
+		if coh_count > 0:
+			var center = com / float(coh_count)
+			var to_center = center - pos
+			if to_center != Vector2.ZERO:
+				coh_force = to_center.normalized() * v2_cohesion_weight
+		if i < v2_forces.size():
+			v2_forces[i] = sep_force + ali_force + coh_force
 
 # Only update 1/N of entities this tick; store into flock_cache
 func _calculate_flocking_for_slice(slice_idx: int) -> void:
