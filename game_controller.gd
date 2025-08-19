@@ -42,7 +42,7 @@ func _ready():
 	
 	# Initialize debug settings if not already created
 	if not DebugSettings.instance:
-		var debug_settings = preload("res://systems/debug_settings.gd").new()
+		var debug_settings = preload("res://systems/debug/debug_settings.gd").new()
 		debug_settings.name = "DebugSettings"
 		get_tree().root.call_deferred("add_child", debug_settings)
 		debug_settings.call_deferred("apply_settings")
@@ -92,42 +92,48 @@ func _ready():
 	add_child(chatter_manager)
 	
 	# Create settings manager
-	var settings_manager = preload("res://systems/settings_manager.gd").new()
+	var settings_manager = preload("res://systems/managers/settings_manager.gd").new()
 	settings_manager.name = "SettingsManager"
 	add_child(settings_manager)
 	
 	# Create boss vote manager
-	var boss_vote_manager = preload("res://systems/boss_vote_manager.gd").new()
+	var boss_vote_manager = preload("res://systems/managers/boss_vote_manager.gd").new()
 	boss_vote_manager.name = "BossVoteManager"
 	add_child(boss_vote_manager)
+	# AdvancedBossSpawner disabled: bosses use legacy node-based spawns
 	
-	# Create ticket spawn manager
-	var ticket_spawn_manager = TicketSpawnManager.new()
+	# Create ticket spawn manager for high-performance spawning
+	var ticket_spawn_manager = preload("res://systems/core/ticket_spawn_manager.gd").new()
 	ticket_spawn_manager.name = "TicketSpawnManager"
 	add_child(ticket_spawn_manager)
 	
-	# Create enemy config manager for V2 system
-	var enemy_config_manager = preload("res://systems/enemy_config_manager.gd").new()
+	# Create enemy config manager
+	var enemy_config_manager = preload("res://systems/core/enemy_config_manager.gd").new()
 	enemy_config_manager.name = "EnemyConfigManager"
 	add_child(enemy_config_manager)
 	
-	# Create enemy manager V2 for high-performance enemy handling
-	var enemy_manager_v2 = preload("res://systems/enemy_manager_v2.gd").new()
-	enemy_manager_v2.name = "EnemyManagerV2"
-	add_child(enemy_manager_v2)
+	# Create enemy manager for high-performance enemy handling
+	var enemy_manager = preload("res://systems/core/enemy_manager.gd").new()
+	enemy_manager.name = "EnemyManager"
+	add_child(enemy_manager)
 	
-	# Create enemy V2 bridge for integration with gameplay systems
-	var enemy_v2_bridge = preload("res://systems/enemy_v2_bridge.gd").new()
-	enemy_v2_bridge.name = "EnemyV2Bridge"
-	add_child(enemy_v2_bridge)
+	# Create enemy bridge for integration with gameplay systems
+	var enemy_bridge = preload("res://systems/core/enemy_bridge.gd").new()
+	enemy_bridge.name = "EnemyBridge"
+	add_child(enemy_bridge)
+	
+	# Create enemy nameplate manager
+	var enemy_nameplate_manager = preload("res://systems/detection/enemy_nameplate_manager.gd").new()
+	enemy_nameplate_manager.name = "EnemyNameplateManager"
+	add_child(enemy_nameplate_manager)
 	
 	# Create flocking system for zombie horde behavior
-	var flocking_system = preload("res://systems/flocking_system.gd").new()
+	var flocking_system = preload("res://systems/detection/flocking_system.gd").new()
 	flocking_system.name = "FlockingSystem"
 	add_child(flocking_system)
 	
 	# Create boss buff manager
-	var boss_buff_manager = preload("res://systems/boss_buff_manager.gd").new()
+	var boss_buff_manager = preload("res://systems/managers/boss_buff_manager.gd").new()
 	boss_buff_manager.name = "BossBuffManager"
 	add_child(boss_buff_manager)
 	
@@ -796,13 +802,15 @@ func _process(_delta):
 		elif get_meta("cheat_alt2_pressed", false):
 			set_meta("cheat_alt2_pressed", false)
 		
-		# ALT+3: Spawn test rats (spammable)
+		# ALT+3: Spawn test rats (holdable for continuous spawning)
 		if Input.is_key_pressed(KEY_ALT) and Input.is_key_pressed(KEY_3):
-			if not get_meta("cheat_alt3_pressed", false):
-				set_meta("cheat_alt3_pressed", true)
-				_spawn_test_rats()
-		elif get_meta("cheat_alt3_pressed", false):
-			set_meta("cheat_alt3_pressed", false)
+			var current_time = Time.get_ticks_msec() / 1000.0
+			var last_spawn_time = get_meta("last_rat_spawn_time", 0.0)
+			
+			# Spawn rats at 5 per second when held
+			if current_time - last_spawn_time >= 0.2:  # 200ms between spawns
+				_spawn_test_rats(5)
+				set_meta("last_rat_spawn_time", current_time)
 		
 		# CTRL+4: Trigger boss vote
 		if Input.is_key_pressed(KEY_CTRL) and Input.is_key_pressed(KEY_4):
@@ -1428,7 +1436,7 @@ func spawn_zzran_boss(spawn_position: Vector2) -> Node:
 	# print("🎯 spawn_zzran_boss called at position: ", spawn_position)
 	
 	# Create ZZran boss dynamically FIRST (before spawn effect)
-	var zzran_script = preload("res://entities/enemies/zzran_boss.gd")
+	var zzran_script = preload("res://entities/enemies/bosses/zzran/zzran_boss.gd")
 	var zzran = CharacterBody2D.new()
 	zzran.set_script(zzran_script)
 	zzran.name = "ZZranBoss"
@@ -1509,7 +1517,7 @@ func spawn_thor_boss(spawn_position: Vector2) -> Node:
 	add_child(spawn_effect)
 	
 	# Create THOR boss dynamically
-	var thor_script = preload("res://entities/enemies/thor_enemy.gd")
+	var thor_script = preload("res://entities/enemies/bosses/thor/thor_enemy.gd")
 	var thor = CharacterBody2D.new()
 	thor.name = "ThorBoss"
 	thor.script = thor_script
@@ -1530,7 +1538,7 @@ func spawn_thor_boss(spawn_position: Vector2) -> Node:
 	# Add sprite
 	var thor_sprite = Sprite2D.new()
 	thor_sprite.name = "Sprite"
-	thor_sprite.texture = preload("res://entities/enemies/pirate_skull.png")
+	thor_sprite.texture = preload("res://entities/enemies/bosses/thor/pirate_skull.png")
 	thor_sprite.scale = Vector2(0.1, 0.1)
 	thor.add_child(thor_sprite)
 	
@@ -1564,7 +1572,7 @@ func spawn_mika_boss(spawn_position: Vector2) -> Node:
 	add_child(spawn_effect)
 	
 	# Create Mika boss dynamically
-	var mika_script = preload("res://entities/enemies/mika_boss.gd")
+	var mika_script = preload("res://entities/enemies/bosses/mika/mika_boss.gd")
 	var mika = CharacterBody2D.new()
 	mika.set_script(mika_script)
 	mika.name = "MikaBoss"
@@ -1627,7 +1635,7 @@ func spawn_forsen_boss(spawn_position: Vector2) -> Node:
 	add_child(spawn_effect)
 	
 	# Create Forsen boss dynamically
-	var forsen_script = preload("res://entities/enemies/bosses/forsen_boss.gd")
+	var forsen_script = preload("res://entities/enemies/bosses/forsen/forsen_boss.gd")
 	var forsen = CharacterBody2D.new()
 	forsen.set_script(forsen_script)
 	forsen.name = "ForsenBoss"
@@ -1696,29 +1704,26 @@ func _trigger_boss_vote():
 	if vote_feed:
 		vote_feed.add_message("ðŸ—³ï¸ Boss vote triggered! (CHEAT)", Color(1, 0.5, 0))
 
-func _spawn_test_rats():
+func _spawn_test_rats(count: int = 1):
 	if not player:
 		print("No player found to spawn rats near!")
 		return
 	
-	# Check if EnemyManagerV2 is available
-	if not EnemyManagerV2.instance:
-		print("⚠️ EnemyManagerV2 not available - falling back to V1 system")
-		_spawn_test_rats_v1()
+	# Check if EnemyManager is available
+	if not EnemyManager.instance:
+		print("⚠️ EnemyManager not available - skipping rat spawn (no legacy fallback)")
 		return
 	
 	# Get current active enemy count from V2 system
-	var current_enemy_count = EnemyManagerV2.instance.get_active_enemy_count()
+	var current_enemy_count = EnemyManager.instance.get_active_enemy_count()
 	
-	# Spawn 20 test rats using V2 system for performance testing
-	var spawn_count = 20
+	# Spawn N test rats using V2 system at random safe positions near player
+	var spawn_count = max(1, count)
 	for i in range(spawn_count):
-		var angle = (i / float(spawn_count)) * TAU
-		var spawn_offset = Vector2(150, 0).rotated(angle)
-		var spawn_pos = player.global_position + spawn_offset
+		var spawn_pos = _get_safe_spawn_position(player.global_position, 120.0, 260.0)
 		
-		# Spawn using EnemyManagerV2 (type 0 = rat)
-		var enemy_id = EnemyManagerV2.instance.spawn_enemy(
+		# Spawn using EnemyManager (type 0 = rat)
+		var enemy_id = EnemyManager.instance.spawn_enemy(
 			0,  # Rat type
 			spawn_pos,
 			"TestRat%d" % (i + 1),
@@ -1726,43 +1731,17 @@ func _spawn_test_rats():
 		)
 		
 		if enemy_id < 0:
-			print("⚠️ Failed to spawn rat %d - EnemyManagerV2 may be full" % (i + 1))
+			print("⚠️ Failed to spawn rat %d - EnemyManager may be full" % (i + 1))
 			break
 	
-	var new_enemy_count = EnemyManagerV2.instance.get_active_enemy_count()
+	var new_enemy_count = EnemyManager.instance.get_active_enemy_count()
 	var spawned_count = new_enemy_count - current_enemy_count
 	
-	print("Spawned %d test rats using V2 system (Total active: %d)" % [spawned_count, new_enemy_count])
+	print("Spawned %d test rat(s) using V2 system (Total active: %d)" % [spawn_count, new_enemy_count])
 	var feed = get_action_feed()
 	if feed:
-		feed.add_message("🐀 %d Test rats spawned via V2! Total: %d (CHEAT)" % [spawned_count, new_enemy_count], Color(0.8, 0.8, 0.2))
+		feed.add_message("🐀 %d Test rat(s) spawned via V2! Total: %d (CHEAT)" % [spawn_count, new_enemy_count], Color(0.8, 0.8, 0.2))
 
-# Fallback V1 method for compatibility
-func _spawn_test_rats_v1():
-	# Get current rat count for display (no cap)
-	var current_rats = get_tree().get_nodes_in_group("enemies").filter(func(node): return node is TwitchRat)
-	var rat_count = current_rats.size()
-	
-	# Spawn 5 test rats using old method
-	for i in range(5):
-		var angle = (i / 5.0) * TAU
-		var spawn_offset = Vector2(150, 0).rotated(angle)
-		var spawn_pos = player.global_position + spawn_offset
-		
-		# Create a test rat directly
-		var rat_scene = preload("res://entities/enemies/twitch_rat.tscn")
-		var rat = rat_scene.instantiate()
-		rat.global_position = spawn_pos
-		rat.chatter_username = "TestRat%d" % (i + 1)
-		rat.chatter_color = Color(randf(), randf(), randf())
-		
-		# Add to game scene
-		add_child(rat)
-	
-	print("Spawned 5 test rats using V1 system (Total rats: %d)" % (rat_count + 5))
-	var feed = get_action_feed()
-	if feed:
-		feed.add_message("🐀 5 Test rats spawned via V1! Total: %d (CHEAT)" % (rat_count + 5), Color(0.8, 0.8, 0.2))
 
 func _clear_all_enemies():
 	var enemies = get_tree().get_nodes_in_group("enemies")
@@ -1782,6 +1761,7 @@ func _spawn_boss_cheat(boss_type: String):
 		print("No player found to spawn boss near!")
 		return
 	
+	# Use legacy node-based spawns with custom logic
 	# Calculate spawn position near player
 	var spawn_offset = Vector2(300, 0).rotated(randf() * TAU)
 	var spawn_pos = player.global_position + spawn_offset
